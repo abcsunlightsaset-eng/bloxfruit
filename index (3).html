@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Buku Kas Bloxfruit</title>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1622;color:#e6f1fa;font:500 15px/1.4 Nunito,system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:12px}h1,h2{font-family:'Lilita One',sans-serif;font-weight:400;margin:14px 0 8px}h1{font-size:26px}h2{font-size:18px}input,select,button,textarea{font:inherit;font-size:16px;color:#e6f1fa;background:#14283a;border:1px solid #31506b;border-radius:8px;padding:7px 10px;max-width:100%}button{cursor:pointer}button.on{background:#f28ac6;border-color:#f28ac6;color:#0b1622;font-weight:800}:focus-visible{outline:2px solid #f28ac6}.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.stat{flex:1;min-width:100px;background:#14283a;border-radius:10px;padding:8px 12px}.stat b{display:block;font-size:22px}.mute{color:#9db4c8}.up{color:#5fd69b}.down{color:#ff8f85}.wide{width:100%}.acc{display:grid;grid-template-columns:130px 1fr 80px 100px auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #31506b}.acc b{overflow-wrap:anywhere}.tag{display:inline-block;border:1px solid #31506b;border-radius:6px;padding:0 6px;margin:2px}.tag.hit{border-color:#f28ac6;color:#f28ac6}dialog{background:#14283a;color:#e6f1fa;border:1px solid #f28ac6;border-radius:12px;width:min(400px,94vw)}dialog input:not([type=checkbox]),dialog select,textarea{width:100%;margin:4px 0}.slot{display:flex;gap:6px}.slot input{min-width:0;width:50%}label{display:block;padding:3px 0}summary{cursor:pointer;margin:12px 0}.scroll{overflow-x:auto;white-space:nowrap}td,th{padding:5px 8px;text-align:left}.auth{max-width:360px;margin:12vh auto;padding:16px;background:#102235;border:1px solid #31506b;border-radius:14px}.auth input{width:100%;margin:5px 0}@media(max-width:700px){.acc{grid-template-columns:1fr auto auto}.acc .isi,.acc .bar{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<section id="authBox" class="auth">
+<h1>Bloxfruit</h1><p class="mute">Masuk dengan akun Supabase yang sudah dibuat.</p>
+<form id="loginForm"><input id="email" type="email" required placeholder="Email Supabase" autocomplete="username"><input id="password" type="password" required placeholder="Password Supabase" autocomplete="current-password"><button class="on wide" type="submit">Masuk</button></form>
+<p id="authErr" class="down" role="alert"></p>
+<p class="mute">Akun dibuat melalui Supabase Authentication. Tidak perlu membuat akun baru di sini.</p>
+</section>
+<main id="app" hidden>
+<div class="bar" style="justify-content:space-between"><h1>Bloxfruit</h1><button id="out">Keluar</button></div><div class="mute" id="sync" role="status">Menyiapkan...</div>
+<div class="bar" id="per"></div><div class="bar" id="stats" style="margin-top:8px"></div>
+<h2>Akun</h2><input id="q" class="wide" type="search" placeholder="Cari: dough dragon"><div id="rows"></div>
+<div class="bar" style="margin-top:8px"><input id="newAcc" placeholder="Username Roblox"><button id="addAcc">Tambah akun</button></div>
+<h2>Kategori buah</h2><div class="bar" id="cats"></div><div id="who"></div>
+<h2>Total stok tersedia</h2><div class="bar" id="total"></div>
+<details><summary>Riwayat terjual</summary><div class="scroll"><table id="hist"></table></div></details>
+<details><summary>Cadangan data</summary><textarea id="backup" rows="3" aria-label="Teks cadangan"></textarea><div class="bar"><button id="exp">Tampilkan cadangan</button><button id="imp">Pulihkan dari teks</button></div></details>
+</main>
+<dialog id="dlg"><form method="dialog"><h2 id="dTitle"></h2><div id="dBody"></div><div id="err" class="down" role="alert"></div><div class="bar"><button class="on" value="ok" id="okBtn">Konfirmasi</button><button value="no" formnovalidate>Batal</button></div></form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Masukkan Project URL dan Publishable Key Supabase di sini.
+// Jangan pernah memasukkan Secret key / service_role key ke file ini.
+const SUPABASE_URL='https://sfmmrbymqrlneczbocop.supabase.co/rest/v1/';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_NsDOpP7uTKXUIA_XkL3pOw_URNQzZmL';
+const $=id=>document.getElementById(id),H8=288e5,KEY='bfkas';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const rp=n=>(Number(n||0)/1000).toLocaleString('id-ID',{maximumFractionDigits:2})+'k';
+const sum=(a,k='cost')=>a.reduce((n,i)=>n+Number(i[k]||0),0);
+let S={accs:[],cur:'',items:[],trade:{}},period=3,cat='',sb=null,user=null,saveTimer=null,pollTimer=null,loadingCloud=false;
+try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+if(!Array.isArray(S.accs))S.accs=[];if(!Array.isArray(S.items))S.items=[];if(!S.trade||typeof S.trade!=='object')S.trade={};
+function clean(){S.accs=S.accs.filter(a=>!/^Akun \d+$/.test(a)||S.items.some(i=>i.acc===a));if(!S.accs.includes(S.cur))S.cur=S.accs[0]||''}
+clean();
+function keep(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function trade(a){const t=S.trade[a];return t&&Date.now()-t.start<H8?t:{n:0}}
+function left(a){const t=trade(a);if(!t.n)return '';const s=Math.max(0,Math.ceil((t.start+H8-Date.now())/1000));return [s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':')}
+const stock=a=>S.items.filter(i=>!i.sold&&(!a||i.acc===a));
+function use(a){const t=trade(a);S.trade[a]={n:t.n+1,start:t.start||Date.now()}}
+function status(t){$('sync').textContent=t}
+function save(){keep();render();if(sb&&user&&!loadingCloud){clearTimeout(saveTimer);saveTimer=setTimeout(()=>cloudSave().catch(e=>{console.error(e);status('Gagal sinkron. Data lokal masih tersimpan.')}),450)}}
+async function cloudLoad(){const {data,error}=await sb.from('bk_secure').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;return data?.data||null}
+async function cloudSave(){if(!sb||!user||loadingCloud)return;status('Menyimpan...');const {error}=await sb.from('bk_secure').upsert({user_id:user.id,data:S,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;status('Tersinkron')}
+function merge(local,remote){const out={accs:[...new Set([...(remote.accs||[]),...(local.accs||[])])],cur:remote.cur||local.cur||'',items:[],trade:{...(remote.trade||{}),...(local.trade||{})}},m=new Map();[...(remote.items||[]),...(local.items||[])].forEach(i=>{if(i&&i.id!=null)m.set(String(i.id),i)});out.items=[...m.values()];return out}
+async function syncNow(){if(!sb||!user||loadingCloud)return;loadingCloud=true;try{const remote=await cloudLoad();if(remote){S=merge(S,remote);clean();keep();render();await cloudSave()}else await cloudSave()}catch(e){console.error(e);status('Gagal sinkron. Cek koneksi / kebijakan RLS.')}finally{loadingCloud=false}}
+async function showApp(session){user=session.user;$('authBox').hidden=true;$('app').hidden=false;status('Mengambil data...');await syncNow();if(!pollTimer)pollTimer=setInterval(syncNow,15000)}
+async function setup(){if(!window.supabase){$('authErr').textContent='Library Supabase tidak termuat. Periksa internet.';return false}if(SUPABASE_URL.includes('ISI_')||SUPABASE_PUBLISHABLE_KEY.includes('ISI_')){$('authErr').textContent='Project URL dan Publishable Key belum dimasukkan ke file.';return false}sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);return true}
+$('loginForm').onsubmit=async e=>{e.preventDefault();$('authErr').textContent='';if(!sb&&!await setup())return;const {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){$('authErr').textContent='Login gagal: '+error.message;return}await showApp(data.session)};
+$('out').onclick=async()=>{if(sb)await sb.auth.signOut();location.reload()};
+(async()=>{if(!await setup())return;const {data:{session}}=await sb.auth.getSession();if(session)await showApp(session);sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){user=null;$('app').hidden=true;$('authBox').hidden=false}else if(session)user=session.user})})();
+
+let action;
+function ask(title,body,ok){$('dTitle').textContent=title;$('dBody').innerHTML=body;$('err').textContent='';action=ok;$('dlg').showModal()}
+$('okBtn').onclick=e=>{if(!e.target.form.reportValidity())return e.preventDefault();const m=action&&action();if(m){e.preventDefault();$('err').textContent=m}}
+const useT='<label><input type="checkbox" id="useT" checked> Pakai 1 trade</label>';
+const pick=a=>stock(a).map(i=>`<label><input type="checkbox" class="pk" value="${esc(i.id)}"> ${esc(i.name)} (${rp(i.cost)})</label>`).join('')||'<p class="mute">Akun ini belum ada fruit.</p>';
+const picked=()=>{const ids=[...document.querySelectorAll('.pk:checked')].map(x=>x.value);return S.items.filter(i=>ids.includes(String(i.id)))};
+const HABIS='Limit trade habis. Tunggu reset atau hilangkan centang.';
+const acts={
+add:a=>ask('Tambah ke '+a,[1,2,3,4].map(n=>`<div class="slot"><input class="fn" placeholder="Fruit ${n}"><input class="fc" type="number" min="0" step="any" placeholder="Modal (k)"></div>`).join('')+useT,()=>{const costs=[...document.querySelectorAll('.fc')],rows=[...document.querySelectorAll('.fn')].map((x,n)=>[x.value.trim(),costs[n].value]).filter(x=>x[0]||x[1]);if(!rows.length||rows.some(x=>!x[0]||x[1]===''))return'Isi nama dan modal tiap fruit.';const t=$('useT').checked;if(t&&trade(a).n>=5)return HABIS;rows.forEach(x=>S.items.push({id:Date.now()+Math.random(),name:x[0],cost:Math.round(Number(x[1])*1000),acc:a,at:Date.now()}));if(t)use(a);save()}),
+sell:a=>ask('Terjual dari '+a,pick(a)+'<input id="price" type="number" min="0" step="any" required placeholder="Total harga terjual (k)">'+useT,()=>{const l=picked(),t=$('useT').checked;if(!l.length||l.length>4)return'Pilih 1 sampai 4 fruit.';if(t&&trade(a).n>=5)return HABIS;const price=Math.round(Number($('price').value)*1000),m=sum(l);let rest=price;l.forEach((i,n)=>{i.price=n===l.length-1?rest:Math.round(price*(m?i.cost/m:1/l.length));rest-=i.price;i.sold=Date.now()});if(t)use(a);save()}),
+move:a=>{const other=S.accs.filter(x=>x!==a);if(!other.length)return ask('Belum ada akun lain','<p>Tambah akun dulu.</p>');ask('Pindah dari '+a,pick(a)+`<select id="to">${other.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`+useT,()=>{const l=picked(),to=$('to').value,t=$('useT').checked;if(!l.length||l.length>4)return'Pilih 1 sampai 4 fruit.';if(t&&(trade(a).n>=5||trade(to).n>=5))return HABIS;l.forEach(i=>i.acc=to);if(t){use(a);use(to)}save()})},
+del:a=>ask('Hapus di '+a,pick(a)+'<label><input type="checkbox" id="all"> Hapus akun ini beserta stoknya</label>',()=>{const all=$('all').checked,l=picked();if(!all&&!l.length)return'Pilih yang mau dihapus.';S.items=S.items.filter(i=>!l.includes(i)&&!(all&&i.acc===a&&!i.sold));if(all){S.accs=S.accs.filter(x=>x!==a);delete S.trade[a];clean()}save()}),
+ren:a=>ask('Ubah username',`<input id="nn" required value="${esc(a)}">`,()=>{const n=$('nn').value.trim();if(n===a)return;if(!n||S.accs.includes(n))return'Username kosong atau sudah ada.';S.accs=S.accs.map(x=>x===a?n:x);S.items.forEach(i=>{if(i.acc===a)i.acc=n});if(S.trade[a]){S.trade[n]=S.trade[a];delete S.trade[a]}save()})
+};
+const stat=(l,v,c='')=>`<div class="stat"><span class="mute">${l}</span><b class="${c}">${v}</b></div>`;
+function render(){
+const day=new Date().setHours(0,0,0,0),d=new Date(day),from=[day,new Date(day).setDate(d.getDate()-(d.getDay()+6)%7),new Date(day).setDate(1),0][period];
+$('per').innerHTML=['Hari ini','Minggu ini','Bulan ini','Semua'].map((l,n)=>`<button data-p="${n}" class="${n===period?'on':''}">${l}</button>`).join('');
+const sold=S.items.filter(i=>i.sold),sales=sold.filter(i=>i.sold>=from),income=sum(sales,'price'),cost=sum(sales),profit=income-cost;
+$('stats').innerHTML=stat('Modal masuk',rp(sum(S.items.filter(i=>i.at>=from))))+stat('Pendapatan',rp(income))+stat('Untung',rp(profit),profit<0?'down':'up');
+const terms=$('q').value.toLowerCase().split(/\s+/).filter(Boolean);
+const rows=S.accs.map(a=>{const items=stock(a),hit=new Set();terms.forEach(t=>{const f=items.find(i=>!hit.has(i)&&i.name.toLowerCase().includes(t));if(f)hit.add(f)});return{a,items,hit}}).filter(r=>!terms.length||r.hit.size).sort((x,y)=>y.hit.size-x.hit.size);
+$('rows').innerHTML=rows.map(r=>`<div class="acc"><b>${esc(r.a)}</b><div class="isi">${r.items.map(i=>`<span class="tag ${r.hit.has(i)?'hit':''}">${esc(i.name)} ${rp(i.cost)}</span>`).join('')||'<span class="mute">Kosong</span>'}</div><span>${rp(sum(r.items))}</span><span>Trade ${trade(r.a).n}/5<br><small class="mute" data-t="${esc(r.a)}">${left(r.a)}</small></span><div class="bar">${[['add','Tambah'],['sell','Terjual'],['move','Pindah'],['del','Hapus'],['ren','Nama']].map(([k,l])=>`<button data-k="${k}" data-a="${esc(r.a)}">${l}</button>`).join('')}</div></div>`).join('')||`<p class="mute">${terms.length?'Fruit tidak ditemukan.':'Belum ada akun. Tambahkan di bawah.'}</p>`;
+const all=stock(),groups={};all.forEach(i=>(groups[i.name.toLowerCase()]??=[]).push(i));
+$('cats').innerHTML=Object.keys(groups).sort().map(k=>`<button data-c="${esc(k)}" class="${k===cat?'on':''}">${esc(groups[k][0].name)} ×${groups[k].length}</button>`).join('')||'<span class="mute">Belum ada buah.</span>';
+$('who').innerHTML=S.accs.map(a=>{const list=(groups[cat]||[]).filter(i=>i.acc===a);return list.length?`<div class="acc"><b>${esc(a)}</b><div class="isi">${list.length} buah</div><span>${rp(sum(list))}</span></div>`:''}).join('');
+$('total').innerHTML=stat('Jumlah buah',all.length)+stat('Total modal',rp(sum(all)));
+$('hist').innerHTML='<tr><th>Tanggal</th><th>Akun</th><th>Fruit</th><th>Modal</th><th>Jual</th></tr>'+sold.sort((a,b)=>b.sold-a.sold).map(i=>`<tr><td>${new Date(i.sold).toLocaleDateString('id-ID')}</td><td>${esc(i.acc)}</td><td>${esc(i.name)}</td><td>${rp(i.cost)}</td><td>${rp(i.price)}</td></tr>`).join('');
+}
+$('app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const{k,a,p,c}=b.dataset;if(k)acts[k](a);if(p!==undefined){period=Number(p);render()}if(c!==undefined){cat=cat===c?'':c;render()}});
+$('q').oninput=render;
+$('addAcc').onclick=()=>{const n=$('newAcc').value.trim();if(n&&!S.accs.includes(n)){S.accs.push(n);S.cur=n;$('newAcc').value='';save()}};
+$('exp').onclick=()=>{$('backup').value=JSON.stringify(S);$('backup').select()};
+$('imp').onclick=()=>{let d;try{d=JSON.parse($('backup').value);if(!Array.isArray(d.items)||!Array.isArray(d.accs)||!d.trade)throw 0}catch(e){return ask('Teks tidak valid','<p>Tempel teks cadangan yang lengkap.</p>')}ask('Timpa data sekarang?','<p>Semua data lokal diganti isi cadangan.</p>',()=>{S=d;clean();save()})};
+render();
+setInterval(()=>{let changed=false;document.querySelectorAll('[data-t]').forEach(x=>{const v=left(x.dataset.t);if(!v&&x.textContent)changed=true;x.textContent=v});if(changed)render()},1000);
+</script>
+</body>
+</html>
